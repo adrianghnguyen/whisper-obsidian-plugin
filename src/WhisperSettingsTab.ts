@@ -547,7 +547,7 @@ export class WhisperSettingsTab extends PluginSettingTab {
 	private createGeminiLiveCustomVocabularySetting(): void {
 		this.createDebouncedTextAreaSetting(
 			"Custom vocabulary",
-			"Terms sent as inputAudioTranscription.customVocabulary (one per line or comma-separated, up to 1000).",
+			"Acoustic biasing hints sent as inputAudioTranscription.customVocabulary (one per line or comma-separated; best kept well under 100). Use only exact target spellings of rare, multi-syllable, phonetically distinct proper nouns. Avoid short words, common phonetic twins, or misspellings—they can over-trigger out of context (especially in Smart mode). For context-dependent misspelling fixes, use Post-processing instead.",
 			"Gemini\nKubernetes\nBigQuery",
 			this.plugin.settings.geminiLiveCustomVocabulary,
 			4,
@@ -692,7 +692,7 @@ export class WhisperSettingsTab extends PluginSettingTab {
 	private createGeminiCustomVocabularySetting(): void {
 		this.createDebouncedTextAreaSetting(
 			"Custom vocabulary",
-			"Terms sent as transcription_config.custom_vocabulary (one per line or comma-separated, up to 1000).",
+			"Acoustic biasing hints sent as transcription_config.custom_vocabulary (one per line or comma-separated; best kept well under 100). Use only exact target spellings of rare, multi-syllable, phonetically distinct proper nouns. Avoid short words, common phonetic twins, or misspellings—they can over-trigger out of context (especially in Smart mode). For context-dependent misspelling fixes, use Post-processing instead.",
 			"ZyntriQix, Digique Plus, gemini-3.5-transcribe",
 			this.plugin.settings.geminiCustomVocabulary,
 			4,
