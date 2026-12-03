@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.15.1](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.15.0...1.15.1) (2026-12-02)
+
+### Added
+
+- **Status bar click mode** — Settings → Whisper → Provider → **Status bar click** chooses what a click on the Whisper status bar cycles: **Pause delay** (default; Gemini Live Fast / Standard / Relaxed / Long) or **Transcription provider** (enabled sources, for example Gemini API and Gemini Live).
+
+### Changed
+
+- **Recording controls (mobile)** — Three-column control row (**Pause | Record→Stop | Cancel**); center slot morphs with red glow while capturing and stays centered; microphone and provider selectors share one row below.
+- **Gemini custom vocabulary settings** — Clarified setting descriptions for Gemini API and Gemini Live custom vocabulary (#24).
+
+### Fixed
+
+- **Gemini Live double-paste & long-sentence double lock** — Do not append concatenated failover streams repeating the last committed utterance, prefer finals in combined frames, ignore stale socket generations, and replace the full locked span once on rewritten finals for long utterances (including Whistle Live / Needle two-pass boundary words).
+- **Whistle Live instantiate** — Pass `.cact` byte length to `needle_load` as a `BigInt` for Emscripten `HEAP64` i64 writes.
+
 ## [1.15.1-beta.4](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.15.1-beta.3...1.15.1-beta.4) (2026-11-19)
 
 ### Added
