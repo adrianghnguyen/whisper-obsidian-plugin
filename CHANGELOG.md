@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.16.0-beta.1](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.15.1...1.16.0-beta.1) (2026-12-16)
+
+### Added
+
+- **Gemini Transcribe 1 & Live 1** — Upgraded default Gemini batch model to `gemini-transcribe-1` and default Gemini Live model to `gemini-transcribe-live-1` (auto-migrating `gemini-3.5-transcribe`, `gemini-3.5-transcribe-preview`, and `gemini-3.5-transcribe-live`), with Smart mode enabled by default for both.
+- **Active-note & 1-hop linked custom vocabulary** — Added `geminiUseActiveNoteVocabulary` (enabled by default) to extract concise note titles and frontmatter aliases from the active note and its resolved 1-hop outgoing links (with a `Private/` guard), merged after manual terms up to the 1,000-term cap, plus a live term-count hint in Settings.
+
+### Changed
+
+- **Gemini Live vocabulary fallback** — When Gemini Live's Custom vocabulary is blank, it automatically inherits Gemini API's Custom vocabulary.
+
 ## [1.15.1](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.15.0...1.15.1) (2026-12-02)
 
 ### Added
