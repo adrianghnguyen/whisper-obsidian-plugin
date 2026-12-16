@@ -41,13 +41,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="${GITHUB_REF#refs/tags/}"
-          # Betas/RCs/alphas: --prerelease AND --latest together.
-          # --latest without --prerelease (or a latest-only 422 path) is
-          # forbidden for pre-releases. package-lock.json is gitignored, so
-          # do not set setup-node cache: npm.
+          # Betas/RCs/alphas: --prerelease only (GitHub API rejects --latest on
+          # prereleases with HTTP 422; BRAT resolves highest semver).
+          # package-lock.json is gitignored, so do not set setup-node cache: npm.
           extra_flags="--latest"
           case "$tag" in
-            *-beta.*|*-rc.*|*-alpha.*) extra_flags="--prerelease --latest" ;;
+            *-beta.*|*-rc.*|*-alpha.*) extra_flags="--prerelease" ;;
           esac
           gh release create "$tag" \
             --title "$tag" \
