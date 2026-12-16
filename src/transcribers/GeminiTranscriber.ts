@@ -2,6 +2,8 @@ import axios from "axios";
 import { Notice } from "obsidian";
 import Whisper from "main";
 import {
+	extractActiveNoteVocabulary,
+	mergeCustomVocabulary,
 	parseCommaOrLineList,
 	parseLanguageCodes,
 } from "./geminiPrompt";
@@ -35,12 +37,26 @@ export interface GeminiBatchSettings {
 	geminiWordTimestamps: boolean;
 }
 
+export function resolveGeminiBatchVocabulary(plugin: Whisper): string[] {
+	const manual = parseCommaOrLineList(
+		plugin.settings.geminiCustomVocabulary
+	);
+	if (plugin.settings.geminiUseActiveNoteVocabulary === false) {
+		return manual;
+	}
+	const auto = extractActiveNoteVocabulary(plugin.app);
+	return mergeCustomVocabulary(manual, auto);
+}
+
 export function buildGeminiInteractionPayload(
 	settings: GeminiBatchSettings,
 	base64Audio: string,
-	mimeType: string
+	mimeType: string,
+	customVocabularyOverride?: string[]
 ): GeminiInteractionPayload {
-	const customVocabulary = parseCommaOrLineList(settings.geminiCustomVocabulary);
+	const customVocabulary =
+		customVocabularyOverride ??
+		parseCommaOrLineList(settings.geminiCustomVocabulary);
 	const languageCodes = parseLanguageCodes(settings.geminiLanguageCodes);
 
 	const mode: Record<string, unknown> = {
@@ -104,7 +120,8 @@ export class GeminiTranscriber implements Transcriber {
 		const payload = buildGeminiInteractionPayload(
 			plugin.settings,
 			base64Audio,
-			mimeType
+			mimeType,
+			resolveGeminiBatchVocabulary(plugin)
 		);
 
 		const response = await axios.post(

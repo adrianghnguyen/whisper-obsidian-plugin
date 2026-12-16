@@ -42,6 +42,7 @@ import {
 } from "./transcribers/toleranceOptions";
 import { getWhisperSettingsLayout } from "./transcribers/whistle/settingsLayout";
 import { WHISTLE_LANGUAGES } from "./transcribers/whistle/options";
+import { formatCustomVocabularyHint } from "./transcribers/geminiPrompt";
 
 export class WhisperSettingsTab extends PluginSettingTab {
 	private static readonly SAVE_DEBOUNCE_MS = 800;
@@ -174,6 +175,7 @@ export class WhisperSettingsTab extends PluginSettingTab {
 			this.createGeminiLiveTranscriptionModeSetting();
 			this.createGeminiLiveLanguageCodesSetting();
 			this.createGeminiLiveCustomVocabularySetting();
+			this.createGeminiUseActiveNoteVocabularySetting();
 			new Setting(containerEl)
 				.setName("Gemini Live — editor")
 				.setHeading();
@@ -192,6 +194,7 @@ export class WhisperSettingsTab extends PluginSettingTab {
 			this.createGeminiTranscriptionModeSetting();
 			this.createGeminiLanguageCodesSetting();
 			this.createGeminiCustomVocabularySetting();
+			this.createGeminiUseActiveNoteVocabularySetting();
 			if (this.plugin.settings.geminiTranscriptionMode === "verbatim") {
 				this.createGeminiDiarizationSetting();
 				this.createGeminiWordTimestampsSetting();
@@ -483,8 +486,8 @@ export class WhisperSettingsTab extends PluginSettingTab {
 	private createGeminiLiveModelSetting(): void {
 		this.createTextSetting(
 			"Gemini model",
-			"Model ID for Gemini Live streaming (e.g. gemini-3.5-transcribe-live)",
-			"gemini-3.5-transcribe-live",
+			"Model ID for Gemini Live streaming (e.g. gemini-transcribe-live-1)",
+			"gemini-transcribe-live-1",
 			this.plugin.settings.geminiLiveModel,
 			async (value) => {
 				this.plugin.settings.geminiLiveModel = value;
@@ -545,9 +548,15 @@ export class WhisperSettingsTab extends PluginSettingTab {
 	}
 
 	private createGeminiLiveCustomVocabularySetting(): void {
+		const hint = formatCustomVocabularyHint(
+			this.plugin.settings.geminiLiveCustomVocabulary.trim()
+				? this.plugin.settings.geminiLiveCustomVocabulary
+				: this.plugin.settings.geminiCustomVocabulary,
+			this.plugin.settings.geminiUseActiveNoteVocabulary
+		);
 		this.createDebouncedTextAreaSetting(
 			"Custom vocabulary",
-			"Acoustic biasing hints sent as inputAudioTranscription.customVocabulary (one per line or comma-separated; best kept well under 100). Use only exact target spellings of rare, multi-syllable, phonetically distinct proper nouns. Avoid short words, common phonetic twins, or misspellings—they can over-trigger out of context (especially in Smart mode). For context-dependent misspelling fixes, use Post-processing instead.",
+			`Acoustic biasing hints sent as inputAudioTranscription.customVocabulary (one per line or comma-separated; leave blank to inherit Gemini API Custom vocabulary). ${hint}.`,
 			"Gemini\nKubernetes\nBigQuery",
 			this.plugin.settings.geminiLiveCustomVocabulary,
 			4,
@@ -555,6 +564,26 @@ export class WhisperSettingsTab extends PluginSettingTab {
 				this.plugin.settings.geminiLiveCustomVocabulary = value;
 			}
 		);
+	}
+
+	private createGeminiUseActiveNoteVocabularySetting(): void {
+		new Setting(this.containerEl)
+			.setName("Include active note & linked note terms in custom vocabulary")
+			.setDesc(
+				"Automatically append short titles and aliases from the active note and its 1-hop linked notes (Private/ targets skipped unless dictating inside Private/)."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(
+						this.plugin.settings.geminiUseActiveNoteVocabulary
+					)
+					.onChange(async (value) => {
+						this.plugin.settings.geminiUseActiveNoteVocabulary =
+							value;
+						await this.save();
+						this.display();
+					})
+			);
 	}
 
 	private createLiveInterimHighlightSettings(): void {
@@ -653,8 +682,8 @@ export class WhisperSettingsTab extends PluginSettingTab {
 	private createGeminiModelSetting(): void {
 		this.createTextSetting(
 			"Gemini model",
-			"Model ID for Gemini transcription (e.g. gemini-3.5-transcribe)",
-			"gemini-3.5-transcribe",
+			"Model ID for Gemini transcription (e.g. gemini-transcribe-1)",
+			"gemini-transcribe-1",
 			this.plugin.settings.geminiModel,
 			async (value) => {
 				this.plugin.settings.geminiModel = value;
@@ -690,10 +719,14 @@ export class WhisperSettingsTab extends PluginSettingTab {
 	}
 
 	private createGeminiCustomVocabularySetting(): void {
+		const hint = formatCustomVocabularyHint(
+			this.plugin.settings.geminiCustomVocabulary,
+			this.plugin.settings.geminiUseActiveNoteVocabulary
+		);
 		this.createDebouncedTextAreaSetting(
 			"Custom vocabulary",
-			"Acoustic biasing hints sent as transcription_config.custom_vocabulary (one per line or comma-separated; best kept well under 100). Use only exact target spellings of rare, multi-syllable, phonetically distinct proper nouns. Avoid short words, common phonetic twins, or misspellings—they can over-trigger out of context (especially in Smart mode). For context-dependent misspelling fixes, use Post-processing instead.",
-			"ZyntriQix, Digique Plus, gemini-3.5-transcribe",
+			`Acoustic biasing hints sent as transcription_config.custom_vocabulary (one per line or comma-separated; up to 1,000 terms). Use exact target spellings of rare, multi-syllable, phonetically distinct proper nouns. ${hint}.`,
+			"ZyntriQix, Digique Plus, gemini-transcribe-1",
 			this.plugin.settings.geminiCustomVocabulary,
 			4,
 			(value) => {

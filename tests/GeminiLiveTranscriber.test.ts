@@ -468,4 +468,103 @@ describe("GeminiLiveTranscriber session", () => {
 			);
 		expect(manualActivity).toEqual([]);
 	});
+
+	it("falls back to geminiCustomVocabulary and merges active-note terms when geminiLiveCustomVocabulary is blank", async () => {
+		const plugin = {
+			settings: {
+				...DEFAULT_SETTINGS,
+				geminiApiKey: "test-key",
+				geminiLiveModel: "gemini-transcribe-live-1",
+				geminiCustomVocabulary: "Spreedly, BigQuery",
+				geminiLiveCustomVocabulary: "   ",
+				geminiUseActiveNoteVocabulary: true,
+				audioDeviceId: "default",
+			},
+			app: {
+				workspace: {
+					getActiveFile: () => ({
+						path: "Notes/Kubernetes.md",
+						basename: "Kubernetes",
+					}),
+				},
+				metadataCache: {
+					getFileCache: () => ({
+						frontmatter: { aliases: ["K8s"] },
+					}),
+					getFirstLinkpathDest: () => null,
+				},
+			},
+		} as unknown as Whisper;
+
+		const live = new GeminiLiveTranscriber(plugin, {
+			createSocket: () => socket,
+			recorder,
+			editor,
+			flushDelayMs: 0,
+		});
+
+		const start = live.startStream();
+		await vi.waitFor(() => expect(socket.onopen).toBeTruthy());
+		socket.open();
+		socket.receive(JSON.stringify({ setupComplete: {} }));
+		await start;
+
+		const setup = socket.parsed()[0].setup;
+		expect(setup.model).toBe("models/gemini-transcribe-live-1");
+		expect(setup.inputAudioTranscription.mode).toBe("smart");
+		expect(setup.inputAudioTranscription.customVocabulary).toEqual([
+			"Spreedly",
+			"BigQuery",
+			"Kubernetes",
+			"K8s",
+		]);
+		await live.stopStream();
+	});
+
+	it("uses explicit geminiLiveCustomVocabulary over batch vocabulary and respects geminiUseActiveNoteVocabulary=false", async () => {
+		const plugin = {
+			settings: {
+				...DEFAULT_SETTINGS,
+				geminiApiKey: "test-key",
+				geminiLiveModel: "gemini-transcribe-live-1",
+				geminiCustomVocabulary: "BatchOnly",
+				geminiLiveCustomVocabulary: "LiveOnly",
+				geminiUseActiveNoteVocabulary: false,
+				audioDeviceId: "default",
+			},
+			app: {
+				workspace: {
+					getActiveFile: () => ({
+						path: "Notes/Kubernetes.md",
+						basename: "Kubernetes",
+					}),
+				},
+				metadataCache: {
+					getFileCache: () => ({
+						frontmatter: { aliases: ["K8s"] },
+					}),
+					getFirstLinkpathDest: () => null,
+				},
+			},
+		} as unknown as Whisper;
+
+		const live = new GeminiLiveTranscriber(plugin, {
+			createSocket: () => socket,
+			recorder,
+			editor,
+			flushDelayMs: 0,
+		});
+
+		const start = live.startStream();
+		await vi.waitFor(() => expect(socket.onopen).toBeTruthy());
+		socket.open();
+		socket.receive(JSON.stringify({ setupComplete: {} }));
+		await start;
+
+		const setup = socket.parsed()[0].setup;
+		expect(setup.inputAudioTranscription.customVocabulary).toEqual([
+			"LiveOnly",
+		]);
+		await live.stopStream();
+	});
 });

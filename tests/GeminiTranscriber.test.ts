@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { buildGeminiInteractionPayload } from "../src/transcribers/GeminiTranscriber";
+import {
+	buildGeminiInteractionPayload,
+	resolveGeminiBatchVocabulary,
+} from "../src/transcribers/GeminiTranscriber";
+import { DEFAULT_SETTINGS } from "../src/SettingsManager";
 
 describe("buildGeminiInteractionPayload", () => {
 	it("sends audio-only input with smart transcription config", () => {
@@ -73,5 +77,49 @@ describe("buildGeminiInteractionPayload", () => {
 			diarization_mode: "speaker",
 			timestamp_granularities: ["word"],
 		});
+	});
+});
+
+describe("resolveGeminiBatchVocabulary", () => {
+	const fakeApp = {
+		workspace: {
+			getActiveFile: () => ({
+				path: "Notes/K8s.md",
+				basename: "Kubernetes",
+			}),
+		},
+		metadataCache: {
+			getFileCache: () => ({
+				frontmatter: { aliases: ["K8s"] },
+				links: [],
+			}),
+			getFirstLinkpathDest: () => null,
+		},
+	};
+
+	it("merges active-note vocabulary after manual terms when enabled", () => {
+		const vocab = resolveGeminiBatchVocabulary({
+			app: fakeApp,
+			settings: {
+				...DEFAULT_SETTINGS,
+				geminiCustomVocabulary: "Spreedly, k8s",
+				geminiUseActiveNoteVocabulary: true,
+			},
+		} as any);
+
+		expect(vocab).toEqual(["Spreedly", "k8s", "Kubernetes"]);
+	});
+
+	it("uses only manual terms when active-note vocabulary is disabled", () => {
+		const vocab = resolveGeminiBatchVocabulary({
+			app: fakeApp,
+			settings: {
+				...DEFAULT_SETTINGS,
+				geminiCustomVocabulary: "Spreedly",
+				geminiUseActiveNoteVocabulary: false,
+			},
+		} as any);
+
+		expect(vocab).toEqual(["Spreedly"]);
 	});
 });

@@ -99,6 +99,7 @@ export interface WhisperSettings {
 	geminiTranscriptionMode: GeminiTranscriptionMode;
 	geminiLanguageCodes: string;
 	geminiCustomVocabulary: string;
+	geminiUseActiveNoteVocabulary: boolean;
 	geminiDiarization: boolean;
 	geminiWordTimestamps: boolean;
 	geminiLiveTranscriptionMode: GeminiTranscriptionMode;
@@ -160,11 +161,12 @@ export const DEFAULT_WHISPER: WhisperSettings = {
 	whisperApiKeySecretId: "",
 	apiUrl: "https://api.openai.com/v1/audio/transcriptions",
 	model: "whisper-1",
-	geminiModel: "gemini-3.5-transcribe",
-	geminiLiveModel: "gemini-3.5-transcribe-live",
+	geminiModel: "gemini-transcribe-1",
+	geminiLiveModel: "gemini-transcribe-live-1",
 	geminiTranscriptionMode: "smart",
 	geminiLanguageCodes: "",
 	geminiCustomVocabulary: "",
+	geminiUseActiveNoteVocabulary: true,
 	geminiDiarization: false,
 	geminiWordTimestamps: false,
 	geminiLiveTranscriptionMode: "smart",
@@ -421,9 +423,17 @@ export class SettingsManager {
 			migrated = true;
 		}
 
-		// Google renamed the batch transcription model off the -preview suffix.
-		if (settings.geminiModel === "gemini-3.5-transcribe-preview") {
-			settings.geminiModel = "gemini-3.5-transcribe";
+		// Google upgraded batch & live transcription models to gemini-transcribe-1 / -live-1.
+		if (
+			settings.geminiModel === "gemini-3.5-transcribe-preview" ||
+			settings.geminiModel === "gemini-3.5-transcribe"
+		) {
+			settings.geminiModel = "gemini-transcribe-1";
+			migrated = true;
+		}
+
+		if (settings.geminiLiveModel === "gemini-3.5-transcribe-live") {
+			settings.geminiLiveModel = "gemini-transcribe-live-1";
 			migrated = true;
 		}
 

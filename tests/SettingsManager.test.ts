@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
 	DEFAULT_SETTINGS,
 	DEFAULT_STATUS_BAR_CLICK_CYCLE,
+	SettingsManager,
 	normalizeStatusBarClickCycle,
 	resolveDesktopHostname,
 	resolveHostAudioDeviceId,
@@ -19,7 +20,13 @@ describe("DEFAULT_SETTINGS", () => {
 			"https://api.openai.com/v1/audio/transcriptions"
 		);
 		expect(DEFAULT_SETTINGS.model).toBe("whisper-1");
-		expect(DEFAULT_SETTINGS.geminiModel).toBe("gemini-3.5-transcribe");
+		expect(DEFAULT_SETTINGS.geminiModel).toBe("gemini-transcribe-1");
+		expect(DEFAULT_SETTINGS.geminiLiveModel).toBe(
+			"gemini-transcribe-live-1"
+		);
+		expect(DEFAULT_SETTINGS.geminiTranscriptionMode).toBe("smart");
+		expect(DEFAULT_SETTINGS.geminiLiveTranscriptionMode).toBe("smart");
+		expect(DEFAULT_SETTINGS.geminiUseActiveNoteVocabulary).toBe(true);
 	});
 
 	it("defaults language to empty (auto-detect)", () => {
@@ -184,5 +191,56 @@ describe("resolveHostAudioDeviceId mobile key", () => {
 		expect(result.audioDeviceId).toBe("pixel-front-mic");
 		expect(result.audioDeviceIds.mobile).toBe("pixel-front-mic");
 		expect(result.persist).toBe(true);
+	});
+});
+
+describe("SettingsManager Gemini model migration", () => {
+	function makeFakePlugin(diskData: Record<string, unknown>) {
+		return {
+			loadData: async () => diskData,
+			saveData: async () => {},
+			app: {
+				loadLocalStorage: () => null,
+				saveLocalStorage: () => {},
+				secretStorage: {
+					getSecret: () => "",
+					setSecret: () => {},
+				},
+			},
+		} as any;
+	}
+
+	it("migrates legacy gemini-3.5-transcribe and -preview to gemini-transcribe-1", async () => {
+		const mgr1 = new SettingsManager(
+			makeFakePlugin({ geminiModel: "gemini-3.5-transcribe" })
+		);
+		const s1 = await mgr1.loadSettings();
+		expect(s1.geminiModel).toBe("gemini-transcribe-1");
+
+		const mgr2 = new SettingsManager(
+			makeFakePlugin({ geminiModel: "gemini-3.5-transcribe-preview" })
+		);
+		const s2 = await mgr2.loadSettings();
+		expect(s2.geminiModel).toBe("gemini-transcribe-1");
+	});
+
+	it("migrates legacy gemini-3.5-transcribe-live to gemini-transcribe-live-1", async () => {
+		const mgr = new SettingsManager(
+			makeFakePlugin({ geminiLiveModel: "gemini-3.5-transcribe-live" })
+		);
+		const s = await mgr.loadSettings();
+		expect(s.geminiLiveModel).toBe("gemini-transcribe-live-1");
+	});
+
+	it("preserves custom non-legacy Gemini model IDs", async () => {
+		const mgr = new SettingsManager(
+			makeFakePlugin({
+				geminiModel: "gemini-2.5-flash",
+				geminiLiveModel: "gemini-3.1-flash-live-preview",
+			})
+		);
+		const s = await mgr.loadSettings();
+		expect(s.geminiModel).toBe("gemini-2.5-flash");
+		expect(s.geminiLiveModel).toBe("gemini-3.1-flash-live-preview");
 	});
 });

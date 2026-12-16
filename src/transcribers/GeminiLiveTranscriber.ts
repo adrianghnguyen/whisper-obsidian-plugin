@@ -11,6 +11,8 @@ import {
 	setupMessage,
 } from "./liveProtocol";
 import {
+	extractActiveNoteVocabulary,
+	mergeCustomVocabulary,
 	parseCommaOrLineList,
 	parseLanguageCodes,
 } from "./geminiPrompt";
@@ -76,10 +78,22 @@ export const GEMINI_LIVE_MODULE: TranscriptionModuleDescriptor = {
  * GeminiLiveTranscriber
  *
  * Real-time streaming transcription via the Gemini Live API (WebSockets).
- * Uses `gemini-3.5-transcribe-live` and streams raw 16kHz PCM chunks,
+ * Uses `gemini-transcribe-live-1` and streams raw 16kHz PCM chunks,
  * receiving interim (partial) and final transcriptions that stream
  * directly into the active editor.
  */
+export function resolveGeminiLiveVocabulary(plugin: Whisper): string[] {
+	const raw = plugin.settings.geminiLiveCustomVocabulary.trim()
+		? plugin.settings.geminiLiveCustomVocabulary
+		: plugin.settings.geminiCustomVocabulary;
+	const manual = parseCommaOrLineList(raw);
+	if (plugin.settings.geminiUseActiveNoteVocabulary === false) {
+		return manual;
+	}
+	const auto = extractActiveNoteVocabulary(plugin.app);
+	return mergeCustomVocabulary(manual, auto);
+}
+
 export class GeminiLiveTranscriber {
 	private plugin: Whisper;
 	private socket: LiveSocket | null = null;
@@ -218,8 +232,8 @@ export class GeminiLiveTranscriber {
 							),
 							transcriptionMode:
 								this.plugin.settings.geminiLiveTranscriptionMode,
-							customVocabulary: parseCommaOrLineList(
-								this.plugin.settings.geminiLiveCustomVocabulary
+							customVocabulary: resolveGeminiLiveVocabulary(
+								this.plugin
 							),
 						})
 					)
