@@ -9,6 +9,11 @@ import { RecordingStatus, StatusBar } from "src/StatusBar";
 import { getExtensionFromMimeType } from "src/utils";
 import { liveHighlightExtension } from "src/transcribers/liveHighlight";
 import { isLiveProvider, isProviderEnabled } from "src/transcribers/registry";
+import {
+	canUseVoiceEdit,
+	captureVoiceEditTarget,
+	VoiceEditTarget,
+} from "src/voiceEdit";
 export default class Whisper extends Plugin {
 	settings: PluginSettings;
 	settingsManager: SettingsManager;
@@ -17,6 +22,7 @@ export default class Whisper extends Plugin {
 	audioHandler: AudioHandler;
 	controls: Controls | null = null;
 	statusBar: StatusBar;
+	private voiceEditTarget: VoiceEditTarget | null = null;
 
 	async onload() {
 		this.settingsManager = new SettingsManager(this);
@@ -59,6 +65,24 @@ export default class Whisper extends Plugin {
 
 		this.addCommands();
 		this.registerUriHandler();
+
+		this.registerEvent(
+			this.app.workspace.on("editor-menu", (menu, editor) => {
+				if (
+					!editor.getSelection() ||
+					!canUseVoiceEdit(this.settings)
+				) {
+					return;
+				}
+				menu.addItem((item) => {
+					item.setTitle("Voice edit selection with Whisper")
+						.setIcon("pencil")
+						.onClick(() => {
+							void this.startVoiceEdit();
+						});
+				});
+			})
+		);
 
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu, file) => {
@@ -113,7 +137,11 @@ export default class Whisper extends Plugin {
 
 	// --- Recording state transitions (single source of truth) ---
 
-	async startRecording() {
+	async startVoiceEdit() {
+		await this.startRecording({ voiceEdit: true });
+	}
+
+	async startRecording(opts: { voiceEdit?: boolean } = {}) {
 		if (
 			this.statusBar.status === RecordingStatus.Recording ||
 			this.statusBar.status === RecordingStatus.Paused
@@ -132,8 +160,41 @@ export default class Whisper extends Plugin {
 			return;
 		}
 
+		this.voiceEditTarget = null;
+		if (opts.voiceEdit) {
+			if (!canUseVoiceEdit(this.settings)) {
+				new Notice(
+					"✘ Voice Edit requires Gemini API in Smart transcription mode"
+				);
+				return;
+			}
+			const captured = captureVoiceEditTarget(this.app);
+			if (!captured.ok) {
+				if (captured.reason === "too-large") {
+					new Notice("✘ Selection exceeds 64 KiB Voice Edit limit");
+				} else {
+					new Notice("✘ Highlight text in a note to Voice Edit");
+				}
+				return;
+			}
+			this.voiceEditTarget = captured.target;
+		} else if (
+			this.settings.geminiVoiceEditOnSelection &&
+			canUseVoiceEdit(this.settings)
+		) {
+			const captured = captureVoiceEditTarget(this.app);
+			if (captured.ok) {
+				this.voiceEditTarget = captured.target;
+			} else if (captured.reason === "too-large") {
+				new Notice("✘ Selection exceeds 64 KiB Voice Edit limit");
+				return;
+			}
+		}
+
 		// Live streaming path: no modal, no NativeAudioRecorder
 		if (isLiveProvider(this.settings.transcriptionProvider)) {
+			this.voiceEditTarget = null;
+			this.statusBar.setVoiceEdit(false);
 			await this.audioHandler.liveStream.startStream();
 			if (!this.audioHandler.liveStream.isActive) {
 				this.statusBar.updateStatus(RecordingStatus.Idle);
@@ -143,11 +204,18 @@ export default class Whisper extends Plugin {
 			return;
 		}
 
+		this.statusBar.setVoiceEdit(Boolean(this.voiceEditTarget));
 		try {
 			await this.recorder.startRecording();
 			this.statusBar.updateStatus(RecordingStatus.Recording);
-			new Notice("Recording...");
+			new Notice(
+				this.voiceEditTarget
+					? "Recording Voice Edit..."
+					: "Recording..."
+			);
 		} catch (err) {
+			this.voiceEditTarget = null;
+			this.statusBar.setVoiceEdit(false);
 			this.statusBar.updateStatus(RecordingStatus.Idle);
 			new Notice("✘ Could not start recording");
 		}
@@ -169,14 +237,23 @@ export default class Whisper extends Plugin {
 			return;
 		}
 
+		const target = this.voiceEditTarget;
+		this.voiceEditTarget = null;
 		this.statusBar.updateStatus(RecordingStatus.Processing);
-		const audioBlob = await this.recorder.stopRecording();
-		const extension = getExtensionFromMimeType(this.recorder.getMimeType());
-		const fileName = `${new Date()
-			.toISOString()
-			.replace(/[:.]/g, "-")}.${extension}`;
-		await this.audioHandler.sendAudioData(audioBlob, fileName);
-		this.statusBar.updateStatus(RecordingStatus.Idle);
+		try {
+			const audioBlob = await this.recorder.stopRecording();
+			const extension = getExtensionFromMimeType(
+				this.recorder.getMimeType()
+			);
+			const fileName = `${new Date()
+				.toISOString()
+				.replace(/[:.]/g, "-")}.${extension}`;
+			await this.audioHandler.sendAudioData(audioBlob, fileName, target);
+		} finally {
+			this.voiceEditTarget = null;
+			this.statusBar.setVoiceEdit(false);
+			this.statusBar.updateStatus(RecordingStatus.Idle);
+		}
 	}
 
 	async pauseRecording() {
@@ -208,6 +285,8 @@ export default class Whisper extends Plugin {
 			new Notice("Recording cancelled");
 			return;
 		}
+		this.voiceEditTarget = null;
+		this.statusBar.setVoiceEdit(false);
 		await this.recorder.stopRecording();
 		this.statusBar.updateStatus(RecordingStatus.Idle);
 		new Notice("Recording cancelled");
@@ -238,6 +317,15 @@ export default class Whisper extends Plugin {
 				}
 			},
 			hotkeys: [{ modifiers: ["Alt"], key: "Q" }],
+		});
+
+		this.addCommand({
+			id: "voice-edit-selection",
+			name: "Voice edit selection",
+			icon: "pencil",
+			callback: async () => {
+				await this.startVoiceEdit();
+			},
 		});
 
 		this.addCommand({

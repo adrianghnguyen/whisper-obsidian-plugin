@@ -100,6 +100,7 @@ export interface WhisperSettings {
 	geminiLanguageCodes: string;
 	geminiCustomVocabulary: string;
 	geminiUseActiveNoteVocabulary: boolean;
+	geminiVoiceEditOnSelection: boolean;
 	geminiDiarization: boolean;
 	geminiWordTimestamps: boolean;
 	geminiLiveTranscriptionMode: GeminiTranscriptionMode;
@@ -167,6 +168,7 @@ export const DEFAULT_WHISPER: WhisperSettings = {
 	geminiLanguageCodes: "",
 	geminiCustomVocabulary: "",
 	geminiUseActiveNoteVocabulary: true,
+	geminiVoiceEditOnSelection: true,
 	geminiDiarization: false,
 	geminiWordTimestamps: false,
 	geminiLiveTranscriptionMode: "smart",

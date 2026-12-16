@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import * as obsidian from "obsidian";
 import { RecordingStatus, StatusBar } from "../src/StatusBar";
 import { DEFAULT_SETTINGS } from "../src/SettingsManager";
 
@@ -110,5 +111,49 @@ describe("StatusBar click routing", () => {
 		bar.handleStatusBarClick();
 		expect(bar.cyclePauseTolerance).toHaveBeenCalledOnce();
 		expect(bar.cycleProvider).not.toHaveBeenCalled();
+	});
+});
+
+describe("StatusBar Voice Edit indicator", () => {
+	it("shows pencil icon, Edit label, and Voice Edit tooltip when active", () => {
+		const setIconSpy = vi.spyOn(obsidian, "setIcon");
+		const attrs: Record<string, string> = {};
+		const appended: string[] = [];
+		const bar = Object.create(StatusBar.prototype) as InstanceType<
+			typeof StatusBar
+		>;
+		bar.plugin = {
+			settings: {
+				...DEFAULT_SETTINGS,
+				transcriptionProvider: "gemini",
+			},
+		} as any;
+		bar.statusBarItem = {
+			empty: vi.fn(),
+			toggleClass: vi.fn(),
+			appendText: (t: string) => appended.push(t),
+			setAttribute: (k: string, v: string) => {
+				attrs[k] = v;
+			},
+			style: { color: "", removeProperty: vi.fn() },
+		} as any;
+		(bar as any).deviceLabel = "Default";
+		(bar as any).listeners = [];
+
+		bar.setVoiceEdit(true);
+		bar.updateStatus(RecordingStatus.Recording);
+
+		expect(setIconSpy).toHaveBeenCalledWith(bar.statusBarItem, "pencil");
+		expect(appended.join("")).toContain("Edit");
+		expect(attrs.title).toContain("Voice Edit (editing selection)");
+
+		setIconSpy.mockClear();
+		appended.length = 0;
+		bar.setVoiceEdit(false);
+		bar.updateStatus(RecordingStatus.Idle);
+
+		expect(setIconSpy).toHaveBeenCalledWith(bar.statusBarItem, "mic");
+		expect(appended.join("")).not.toContain("Edit");
+		setIconSpy.mockRestore();
 	});
 });

@@ -195,6 +195,7 @@ export class WhisperSettingsTab extends PluginSettingTab {
 			this.createGeminiLanguageCodesSetting();
 			this.createGeminiCustomVocabularySetting();
 			this.createGeminiUseActiveNoteVocabularySetting();
+			this.createGeminiVoiceEditOnSelectionSetting();
 			if (this.plugin.settings.geminiTranscriptionMode === "verbatim") {
 				this.createGeminiDiarizationSetting();
 				this.createGeminiWordTimestampsSetting();
@@ -677,6 +678,22 @@ export class WhisperSettingsTab extends PluginSettingTab {
 			return DEFAULT_LIVE_HIGHLIGHT_COLOR;
 		}
 		return `${value}66`;
+	}
+
+	private createGeminiVoiceEditOnSelectionSetting(): void {
+		new Setting(this.containerEl)
+			.setName("Voice-edit highlighted selection")
+			.setDesc(
+				"When enabled, Alt+Q / Start-stop recording enters Voice Edit mode if text is highlighted in Gemini Smart mode. The dedicated Voice edit selection command and editor right-click menu always work."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.geminiVoiceEditOnSelection)
+					.onChange(async (value) => {
+						this.plugin.settings.geminiVoiceEditOnSelection = value;
+						await this.save();
+					})
+			);
 	}
 
 	private createGeminiModelSetting(): void {

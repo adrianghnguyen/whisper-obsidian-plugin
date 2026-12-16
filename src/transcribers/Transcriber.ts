@@ -5,11 +5,16 @@ export interface TranscribeResult {
 	originalText?: string;
 }
 
+export interface TranscribeOptions {
+	sourceText?: string;
+}
+
 export interface Transcriber {
 	transcribe(
 		plugin: Whisper,
 		blob: Blob,
 		fileName: string,
-		baseFileName: string
+		baseFileName: string,
+		options?: TranscribeOptions
 	): Promise<TranscribeResult>;
 }

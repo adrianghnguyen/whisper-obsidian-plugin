@@ -1,7 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import axios from "axios";
 import {
+	GeminiTranscriber,
+	MAX_SOURCE_TEXT_BYTES,
 	buildGeminiInteractionPayload,
 	resolveGeminiBatchVocabulary,
+	utf8ByteLength,
 } from "../src/transcribers/GeminiTranscriber";
 import { DEFAULT_SETTINGS } from "../src/SettingsManager";
 
@@ -121,5 +125,99 @@ describe("resolveGeminiBatchVocabulary", () => {
 		} as any);
 
 		expect(vocab).toEqual(["Spreedly"]);
+	});
+});
+
+describe("Voice Edit source_text support", () => {
+	it("exports 64 KiB MAX_SOURCE_TEXT_BYTES and accurate utf8ByteLength", () => {
+		expect(MAX_SOURCE_TEXT_BYTES).toBe(65536);
+		expect(utf8ByteLength("hello")).toBe(5);
+		expect(utf8ByteLength("é")).toBe(2);
+		expect(utf8ByteLength("😀")).toBe(4);
+	});
+
+	it("emits mode.source_text in smart mode when sourceText is provided", () => {
+		const payload = buildGeminiInteractionPayload(
+			{
+				geminiModel: "gemini-transcribe-1",
+				geminiTranscriptionMode: "smart",
+				geminiLanguageCodes: "",
+				geminiCustomVocabulary: "",
+				geminiDiarization: false,
+				geminiWordTimestamps: false,
+			},
+			"abc123",
+			"audio/webm",
+			[],
+			"Original sentence."
+		);
+
+		expect(payload.generation_config.transcription_config.mode).toEqual({
+			type: "smart",
+			source_text: "Original sentence.",
+		});
+	});
+
+	it("never emits source_text in verbatim mode", () => {
+		const payload = buildGeminiInteractionPayload(
+			{
+				geminiModel: "gemini-transcribe-1",
+				geminiTranscriptionMode: "verbatim",
+				geminiLanguageCodes: "",
+				geminiCustomVocabulary: "",
+				geminiDiarization: false,
+				geminiWordTimestamps: false,
+			},
+			"abc123",
+			"audio/webm",
+			[],
+			"Original sentence."
+		);
+
+		expect(payload.generation_config.transcription_config.mode).toEqual({
+			type: "verbatim",
+		});
+	});
+
+	it("allows empty string response when sourceText is provided (full deletion)", async () => {
+		const postSpy = vi.spyOn(axios, "post").mockResolvedValueOnce({
+			data: { steps: [{ content: [{ text: "" }] }] },
+		});
+
+		const transcriber = new GeminiTranscriber();
+		const blob = new Blob([new Uint8Array(2000)], { type: "audio/webm" });
+		(blob as any).arrayBuffer = async () => new ArrayBuffer(2000);
+
+		// FileReader mock for node env
+		const origFileReader = (globalThis as any).FileReader;
+		(globalThis as any).FileReader = class {
+			result = "data:audio/webm;base64,QUJD";
+			onloadend: (() => void) | null = null;
+			onerror: ((e: unknown) => void) | null = null;
+			readAsDataURL() {
+				this.onloadend?.();
+			}
+		};
+
+		try {
+			const res = await transcriber.transcribe(
+				{
+					settings: {
+						...DEFAULT_SETTINGS,
+						geminiApiKey: "test-key",
+						geminiUseActiveNoteVocabulary: false,
+					},
+					app: {},
+				} as any,
+				blob,
+				"rec.webm",
+				"rec",
+				{ sourceText: "Delete me." }
+			);
+			expect(res).toEqual({ text: "" });
+		} finally {
+			(globalThis as any).FileReader = origFileReader;
+			postSpy.mockRestore();
+		}
 	});
 });

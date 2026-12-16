@@ -12,6 +12,7 @@ import { GeminiLiveTranscriber } from "./transcribers/GeminiLiveTranscriber";
 import { WhistleLiveTranscriber } from "./transcribers/WhistleLiveTranscriber";
 import { WhistleTranscriber } from "./transcribers/WhistleTranscriber";
 import { getBatchTranscriberKind } from "./transcribers/registry";
+import type { VoiceEditTarget } from "./voiceEdit";
 
 export type LiveStreamHandle = Pick<
 	GeminiLiveTranscriber,
@@ -72,7 +73,11 @@ export class AudioHandler {
 		}
 	}
 
-	async sendAudioData(blob: Blob, fileName: string): Promise<void> {
+	async sendAudioData(
+		blob: Blob,
+		fileName: string,
+		voiceEditTarget?: VoiceEditTarget | null
+	): Promise<void> {
 		const baseFileName = getBaseFileName(fileName);
 
 		const audioFilePath = `${
@@ -117,7 +122,10 @@ export class AudioHandler {
 				this.plugin,
 				blob,
 				fileName,
-				baseFileName
+				baseFileName,
+				voiceEditTarget
+					? { sourceText: voiceEditTarget.originalText }
+					: undefined
 			);
 
 			let finalText = result.text;
@@ -145,7 +153,8 @@ export class AudioHandler {
 				outputText,
 				generatedTitle,
 				audioFilePath,
-				baseFileName
+				baseFileName,
+				voiceEditTarget
 			);
 
 			new Notice("Transcription complete");
@@ -207,8 +216,31 @@ export class AudioHandler {
 		outputText: string,
 		generatedTitle: string,
 		audioFilePath: string,
-		baseFileName: string
+		baseFileName: string,
+		voiceEditTarget?: VoiceEditTarget | null
 	): Promise<void> {
+		if (voiceEditTarget) {
+			const view =
+				this.plugin.app.workspace.getActiveViewOfType(MarkdownView);
+			const editor = view?.editor;
+			if (
+				!view ||
+				!editor ||
+				view.file?.path !== voiceEditTarget.filePath ||
+				editor.getRange(voiceEditTarget.from, voiceEditTarget.to) !==
+					voiceEditTarget.originalText
+			) {
+				new Notice("✘ Selection changed — Voice Edit not applied");
+				return;
+			}
+			editor.replaceRange(
+				outputText,
+				voiceEditTarget.from,
+				voiceEditTarget.to
+			);
+			return;
+		}
+
 		if (this.plugin.settings.createNoteFile) {
 			await this.ensureFolderExists(
 				this.plugin.settings.noteSavePath

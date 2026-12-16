@@ -498,3 +498,115 @@ describe("Gemini — geminiAuthHeader", () => {
 		expect(headers["Content-Type"]).toBe("application/json");
 	});
 });
+
+describe("AudioHandler Voice Edit integration", () => {
+	it("replaces selection atomically, skips createNoteFile, and passes sourceText", async () => {
+		const { AudioHandler } = await import("../src/AudioHandler");
+		const replaceRange = vi.fn();
+		const create = vi.fn();
+		const editor = {
+			getRange: vi.fn().mockReturnValue("hello world"),
+			replaceRange,
+			getCursor: vi.fn().mockReturnValue({ line: 1, ch: 11 }),
+			setCursor: vi.fn(),
+		};
+		const plugin = {
+			settings: {
+				...DEFAULT_SETTINGS,
+				transcriptionProvider: "gemini" as TranscriptionProvider,
+				geminiApiKey: "key",
+				createNoteFile: true,
+				saveAudioFile: false,
+			},
+			app: {
+				vault: {
+					adapter: { exists: vi.fn().mockResolvedValue(true) },
+					create,
+				},
+				workspace: {
+					getActiveViewOfType: () => ({
+						file: { path: "notes/test.md" },
+						editor,
+					}),
+				},
+			},
+		} as any;
+
+		const handler = new AudioHandler(plugin);
+		const transcribeSpy = vi
+			.spyOn((handler as any).gemini, "transcribe")
+			.mockResolvedValueOnce({ text: "hello brave new world" });
+
+		const blob = new Blob([new Uint8Array(2000)], { type: "audio/webm" });
+		const target = {
+			filePath: "notes/test.md",
+			from: { line: 1, ch: 0 },
+			to: { line: 1, ch: 11 },
+			originalText: "hello world",
+		};
+
+		await handler.sendAudioData(blob, "rec.webm", target);
+
+		expect(transcribeSpy).toHaveBeenCalledWith(
+			plugin,
+			blob,
+			"rec.webm",
+			"rec",
+			{ sourceText: "hello world" }
+		);
+		expect(create).not.toHaveBeenCalled();
+		expect(replaceRange).toHaveBeenCalledOnce();
+		expect(replaceRange).toHaveBeenCalledWith(
+			"hello brave new world",
+			target.from,
+			target.to
+		);
+	});
+
+	it("aborts replacement when selection changed or note switched (stale-selection guard)", async () => {
+		const { AudioHandler } = await import("../src/AudioHandler");
+		const replaceRange = vi.fn();
+		const editor = {
+			getRange: vi.fn().mockReturnValue("modified text"),
+			replaceRange,
+			getCursor: vi.fn(),
+			setCursor: vi.fn(),
+		};
+		const plugin = {
+			settings: {
+				...DEFAULT_SETTINGS,
+				transcriptionProvider: "gemini" as TranscriptionProvider,
+				geminiApiKey: "key",
+				createNoteFile: true,
+				saveAudioFile: false,
+			},
+			app: {
+				vault: {
+					adapter: { exists: vi.fn().mockResolvedValue(true) },
+					create: vi.fn(),
+				},
+				workspace: {
+					getActiveViewOfType: () => ({
+						file: { path: "notes/test.md" },
+						editor,
+					}),
+				},
+			},
+		} as any;
+
+		const handler = new AudioHandler(plugin);
+		vi.spyOn((handler as any).gemini, "transcribe").mockResolvedValueOnce({
+			text: "revised",
+		});
+
+		const blob = new Blob([new Uint8Array(2000)], { type: "audio/webm" });
+		await handler.sendAudioData(blob, "rec.webm", {
+			filePath: "notes/test.md",
+			from: { line: 1, ch: 0 },
+			to: { line: 1, ch: 11 },
+			originalText: "hello world",
+		});
+
+		expect(replaceRange).not.toHaveBeenCalled();
+	});
+});

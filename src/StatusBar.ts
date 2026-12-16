@@ -35,6 +35,7 @@ export class StatusBar {
 	plugin: Whisper;
 	statusBarItem: HTMLElement | null = null;
 	status: RecordingStatus = RecordingStatus.Idle;
+	private voiceEdit = false;
 	private listeners: Array<(status: RecordingStatus) => void> = [];
 	private deviceLabel = "Default";
 	private permissionRequested = false;
@@ -69,6 +70,11 @@ export class StatusBar {
 
 	offChange(listener: (status: RecordingStatus) => void): void {
 		this.listeners = this.listeners.filter((fn) => fn !== listener);
+	}
+
+	setVoiceEdit(active: boolean): void {
+		this.voiceEdit = active;
+		this.updateStatusBarItem();
 	}
 
 	updateStatus(status: RecordingStatus) {
@@ -403,8 +409,13 @@ export class StatusBar {
 		const toleranceShort = supportsTolerance
 			? getToleranceShortLabel(this.plugin.settings.geminiLivePauseDelay)
 			: undefined;
+		const isVoiceEditActive =
+			Boolean(this.voiceEdit) && this.status !== RecordingStatus.Idle;
+		const providerLabel = isVoiceEditActive
+			? `Edit · ${module.statusBarLabel}`
+			: module.statusBarLabel;
 		const core = this.combinedStatusLabel(
-			module.statusBarLabel,
+			providerLabel,
 			micFull,
 			supportsTolerance
 				? COMBINED_LABEL_MAX_WITH_TOLERANCE
@@ -438,7 +449,9 @@ export class StatusBar {
 		const hint = statusBarClickHint(
 			this.plugin.settings.statusBarClickCycle
 		);
-		const tooltip = `${tooltipLines}\n${hint}`;
+		const tooltip = isVoiceEditActive
+			? `Voice Edit (editing selection)\n${tooltipLines}\n${hint}`
+			: `${tooltipLines}\n${hint}`;
 		this.statusBarItem.empty();
 		this.statusBarItem.toggleClass(
 			"whisper-status-bar--recording",
@@ -449,7 +462,7 @@ export class StatusBar {
 		} else {
 			this.statusBarItem.style.removeProperty("color");
 		}
-		setIcon(this.statusBarItem, "mic");
+		setIcon(this.statusBarItem, isVoiceEditActive ? "pencil" : "mic");
 		this.statusBarItem.appendText(text);
 		this.statusBarItem.setAttribute("title", tooltip);
 		this.statusBarItem.setAttribute("aria-label", tooltip);

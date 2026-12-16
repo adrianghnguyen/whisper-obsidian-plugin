@@ -27,6 +27,7 @@ describe("DEFAULT_SETTINGS", () => {
 		expect(DEFAULT_SETTINGS.geminiTranscriptionMode).toBe("smart");
 		expect(DEFAULT_SETTINGS.geminiLiveTranscriptionMode).toBe("smart");
 		expect(DEFAULT_SETTINGS.geminiUseActiveNoteVocabulary).toBe(true);
+		expect(DEFAULT_SETTINGS.geminiVoiceEditOnSelection).toBe(true);
 	});
 
 	it("defaults language to empty (auto-detect)", () => {

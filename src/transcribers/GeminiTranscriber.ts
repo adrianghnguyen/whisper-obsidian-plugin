@@ -7,9 +7,12 @@ import {
 	parseCommaOrLineList,
 	parseLanguageCodes,
 } from "./geminiPrompt";
-import { Transcriber, TranscribeResult } from "./Transcriber";
+import { Transcriber, TranscribeOptions, TranscribeResult } from "./Transcriber";
 import type { TranscriptionModuleDescriptor } from "./TranscriptionModule";
 import type { GeminiTranscriptionMode } from "../SettingsManager";
+import { MAX_SOURCE_TEXT_BYTES, utf8ByteLength } from "../voiceEdit";
+
+export { MAX_SOURCE_TEXT_BYTES, utf8ByteLength };
 
 export const GEMINI_MODULE: TranscriptionModuleDescriptor = {
 	id: "gemini",
@@ -52,7 +55,8 @@ export function buildGeminiInteractionPayload(
 	settings: GeminiBatchSettings,
 	base64Audio: string,
 	mimeType: string,
-	customVocabularyOverride?: string[]
+	customVocabularyOverride?: string[],
+	sourceText?: string
 ): GeminiInteractionPayload {
 	const customVocabulary =
 		customVocabularyOverride ??
@@ -62,6 +66,9 @@ export function buildGeminiInteractionPayload(
 	const mode: Record<string, unknown> = {
 		type: settings.geminiTranscriptionMode,
 	};
+	if (settings.geminiTranscriptionMode === "smart" && sourceText !== undefined) {
+		mode.source_text = sourceText;
+	}
 	if (settings.geminiTranscriptionMode === "verbatim") {
 		if (settings.geminiDiarization) {
 			mode.diarization_mode = "speaker";
@@ -99,7 +106,8 @@ export class GeminiTranscriber implements Transcriber {
 		plugin: Whisper,
 		blob: Blob,
 		_fileName: string,
-		_baseFileName: string
+		_baseFileName: string,
+		options?: TranscribeOptions
 	): Promise<TranscribeResult> {
 		if (!plugin.settings.geminiApiKey) {
 			new Notice("✘ Add your Gemini API key in settings");
@@ -121,7 +129,8 @@ export class GeminiTranscriber implements Transcriber {
 			plugin.settings,
 			base64Audio,
 			mimeType,
-			resolveGeminiBatchVocabulary(plugin)
+			resolveGeminiBatchVocabulary(plugin),
+			options?.sourceText
 		);
 
 		const response = await axios.post(
@@ -142,9 +151,10 @@ export class GeminiTranscriber implements Transcriber {
 			);
 		}
 
+		const rawText = response.data?.steps?.[0]?.content?.[0]?.text;
 		const text: string =
-			response.data?.steps?.[0]?.content?.[0]?.text?.trim() || "";
-		if (!text) {
+			typeof rawText === "string" ? rawText.trim() : "";
+		if (!text && options?.sourceText === undefined) {
 			console.error("Gemini response:", JSON.stringify(response.data));
 			new Notice("✘ Gemini returned empty transcription");
 			throw new Error("Empty transcription from Gemini");
