@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.16.0-beta.2](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.1...1.16.0-beta.2) (2026-12-16)
+
+### Fixed
+
+- **CI prerelease workflow** — Removed `--latest` flag from `--prerelease` `gh release create` invocations in `.github/workflows/release.yml` to avoid GitHub API HTTP 422 validation errors on beta/RC/alpha releases.
+
 ## [1.16.0-beta.1](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.15.1...1.16.0-beta.1) (2026-12-16)
 
 ### Added
