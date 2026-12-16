@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.16.0-beta.3](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.2...1.16.0-beta.3) (2026-12-16)
+
+### Added
+
+- **Gemini Voice Edit (`source_text`)** — Highlight text in a note and dictate edits with Gemini API in Smart transcription mode (`Alt+Q` when **Voice-edit highlighted selection** is enabled, the **Voice edit selection** command, or **Voice edit selection with Whisper** in the editor right-click menu).
+- **Guardrails & status indicator** — Enforces the 64 KiB UTF-8 `source_text` limit, shows a `pencil` icon and `Edit ·` label in the status bar, supports spoken full-deletion (`""`), verifies the selection has not changed before applying, and replaces the selection atomically so a single `Ctrl/Cmd+Z` restores the original text.
+
 ## [1.16.0-beta.2](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.1...1.16.0-beta.2) (2026-12-16)
 
 ### Fixed
