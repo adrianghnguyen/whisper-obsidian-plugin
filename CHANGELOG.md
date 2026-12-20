@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.16.0-beta.4](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.3...1.16.0-beta.4) (2026-12-20)
+
+### Fixed
+
+- **Mobile stop recording lifecycle** — Hardened `NativeAudioRecorder` against hung or failing `MediaRecorder.stop()` calls on mobile WebViews (error listener, synchronous throw guard, 3 s timeout fallback, track cleanup, no 100 ms timeslice, empty-chunk filtering, stale-chunk reset, and rethrowing start/init errors).
+- **Processing feedback in recording controls** — Added a disabled spinning `Processing...` state in the recording controls modal, ignored repeated Stop/Cancel taps while processing, and showed a mobile-only `Processing recording...` notice during `stopRecording()`.
+- **Gemini batch transport & MIME normalization** — Switched `GeminiTranscriber` from `axios.post` to Obsidian's `requestUrl` (`throw: false`) to avoid mobile WebView CORS/origin failures, normalized `mime_type` to strip `;codecs=...` parameters, and guarded `blobToBase64` against malformed `FileReader` results.
+
 ## [1.16.0-beta.3](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.2...1.16.0-beta.3) (2026-12-16)
 
 ### Added
