@@ -84,6 +84,9 @@ export class Controls extends Modal {
 			.setIcon("x")
 			.setButtonText(" Cancel")
 			.onClick(async () => {
+				if (this.plugin.statusBar.status === RecordingStatus.Processing) {
+					return;
+				}
 				await this.plugin.cancelRecording();
 				this.close();
 			})
@@ -95,6 +98,9 @@ export class Controls extends Modal {
 			.setIcon("square")
 			.setButtonText(" Stop")
 			.onClick(async () => {
+				if (this.plugin.statusBar.status === RecordingStatus.Processing) {
+					return;
+				}
 				await this.plugin.stopRecording();
 				this.close();
 			})
@@ -167,8 +173,11 @@ export class Controls extends Modal {
 
 	private async handlePrimarySlotClick(): Promise<void> {
 		const status = this.plugin.statusBar.status;
+		if (status === RecordingStatus.Processing) {
+			return;
+		}
 		if (status === RecordingStatus.Idle) {
-			this.plugin.startRecording();
+			void this.plugin.startRecording();
 			return;
 		}
 		if (this.usesMobilePrimaryStop()) {
@@ -182,7 +191,12 @@ export class Controls extends Modal {
 		const isIdle = status === RecordingStatus.Idle;
 		const isPaused = status === RecordingStatus.Paused;
 		const isRecording = status === RecordingStatus.Recording;
+		const isProcessing = status === RecordingStatus.Processing;
 		const mobilePrimaryStop = this.usesMobilePrimaryStop();
+		const hideSideSlots = isIdle || isProcessing;
+
+		this.providerButton.setDisabled(isProcessing);
+		this.microphoneButton.setDisabled(isProcessing);
 
 		this.startButton.buttonEl.style.display = "";
 		this.startButton.buttonEl.empty();
@@ -190,7 +204,16 @@ export class Controls extends Modal {
 			"button-component--recording",
 			mobilePrimaryStop && isRecording
 		);
-		if (isIdle || !mobilePrimaryStop) {
+		this.startButton.buttonEl.toggleClass(
+			"button-component--processing",
+			mobilePrimaryStop && isProcessing
+		);
+		this.startButton.setDisabled(mobilePrimaryStop && isProcessing);
+
+		if (mobilePrimaryStop && isProcessing) {
+			this.startButton.setIcon("loader");
+			this.startButton.buttonEl.appendText(" Processing...");
+		} else if (isIdle || !mobilePrimaryStop) {
 			this.startButton.setIcon("circle");
 			this.startButton.buttonEl.appendText(" Record");
 		} else {
@@ -203,27 +226,28 @@ export class Controls extends Modal {
 
 		if (mobilePrimaryStop) {
 			this.pauseButton.buttonEl.style.display = "";
-			this.pauseButton.buttonEl.style.visibility = isIdle
+			this.pauseButton.buttonEl.style.visibility = hideSideSlots
 				? "hidden"
 				: "visible";
-			this.pauseButton.buttonEl.style.pointerEvents = isIdle
+			this.pauseButton.buttonEl.style.pointerEvents = hideSideSlots
 				? "none"
 				: "";
 			this.cancelButton.buttonEl.style.display = "";
-			this.cancelButton.buttonEl.style.visibility = isIdle
+			this.cancelButton.buttonEl.style.visibility = hideSideSlots
 				? "hidden"
 				: "visible";
-			this.cancelButton.buttonEl.style.pointerEvents = isIdle
+			this.cancelButton.buttonEl.style.pointerEvents = hideSideSlots
 				? "none"
 				: "";
 		} else {
-			this.pauseButton.buttonEl.style.display = isIdle ? "none" : "";
+			this.pauseButton.buttonEl.style.display = hideSideSlots ? "none" : "";
 			this.pauseButton.buttonEl.style.visibility = "";
 			this.pauseButton.buttonEl.style.pointerEvents = "";
-			this.cancelButton.buttonEl.style.display = isIdle ? "none" : "";
+			this.cancelButton.buttonEl.style.display = hideSideSlots ? "none" : "";
 			this.cancelButton.buttonEl.style.visibility = "";
 			this.cancelButton.buttonEl.style.pointerEvents = "";
 		}
+		this.pauseButton.setDisabled(isProcessing);
 		this.pauseButton.buttonEl.removeClass("button-component--recording");
 		this.pauseButton.buttonEl.empty();
 		this.pauseButton.setIcon(isPaused ? "play" : "pause");
@@ -231,13 +255,26 @@ export class Controls extends Modal {
 
 		if (mobilePrimaryStop) {
 			this.stopButton.buttonEl.style.display = "none";
+			this.stopButton.buttonEl.removeClass("button-component--processing");
+			this.stopButton.setDisabled(false);
 		} else {
 			this.stopButton.buttonEl.style.display = isIdle ? "none" : "";
+			this.stopButton.buttonEl.toggleClass(
+				"button-component--processing",
+				isProcessing
+			);
+			this.stopButton.setDisabled(isProcessing);
 			this.stopButton.buttonEl.empty();
-			this.stopButton.setIcon("square");
-			this.stopButton.buttonEl.appendText(" Stop");
+			if (isProcessing) {
+				this.stopButton.setIcon("loader");
+				this.stopButton.buttonEl.appendText(" Processing...");
+			} else {
+				this.stopButton.setIcon("square");
+				this.stopButton.buttonEl.appendText(" Stop");
+			}
 		}
 
+		this.cancelButton.setDisabled(isProcessing);
 		this.cancelButton.buttonEl.empty();
 		this.cancelButton.setIcon("x");
 		this.cancelButton.buttonEl.appendText(" Cancel");

@@ -1,4 +1,4 @@
-import { App, Notice, Plugin, TFile } from "obsidian";
+import { App, Notice, Platform, Plugin, TFile } from "obsidian";
 import { Timer } from "src/Timer";
 import { Controls } from "src/Controls";
 import { AudioHandler } from "src/AudioHandler";
@@ -217,7 +217,12 @@ export default class Whisper extends Plugin {
 			this.voiceEditTarget = null;
 			this.statusBar.setVoiceEdit(false);
 			this.statusBar.updateStatus(RecordingStatus.Idle);
-			new Notice("✘ Could not start recording");
+			const detail = err instanceof Error ? err.message : String(err);
+			new Notice(
+				detail
+					? `✘ Could not start recording: ${detail}`
+					: "✘ Could not start recording"
+			);
 		}
 	}
 
@@ -229,11 +234,25 @@ export default class Whisper extends Plugin {
 			return;
 		}
 
+		const processingNotice = Platform.isMobile
+			? new Notice("Processing recording...", 0)
+			: null;
+
 		// Live streaming path
 		if (isLiveProvider(this.settings.transcriptionProvider)) {
 			this.statusBar.updateStatus(RecordingStatus.Processing);
-			await this.audioHandler.liveStream.stopStream();
-			this.statusBar.updateStatus(RecordingStatus.Idle);
+			try {
+				await this.audioHandler.liveStream.stopStream();
+			} catch (err) {
+				console.error("Failed to stop live stream:", err);
+				new Notice(
+					"✘ Could not stop live recording: " +
+						(err instanceof Error ? err.message : String(err))
+				);
+			} finally {
+				processingNotice?.hide();
+				this.statusBar.updateStatus(RecordingStatus.Idle);
+			}
 			return;
 		}
 
@@ -249,7 +268,14 @@ export default class Whisper extends Plugin {
 				.toISOString()
 				.replace(/[:.]/g, "-")}.${extension}`;
 			await this.audioHandler.sendAudioData(audioBlob, fileName, target);
+		} catch (err) {
+			console.error("Failed to process recording:", err);
+			new Notice(
+				"✘ Could not process recording: " +
+					(err instanceof Error ? err.message : String(err))
+			);
 		} finally {
+			processingNotice?.hide();
 			this.voiceEditTarget = null;
 			this.statusBar.setVoiceEdit(false);
 			this.statusBar.updateStatus(RecordingStatus.Idle);
@@ -280,16 +306,22 @@ export default class Whisper extends Plugin {
 			return;
 		}
 		if (isLiveProvider(this.settings.transcriptionProvider)) {
-			await this.audioHandler.liveStream.stopStream();
-			this.statusBar.updateStatus(RecordingStatus.Idle);
-			new Notice("Recording cancelled");
+			try {
+				await this.audioHandler.liveStream.stopStream();
+			} finally {
+				this.statusBar.updateStatus(RecordingStatus.Idle);
+				new Notice("Recording cancelled");
+			}
 			return;
 		}
 		this.voiceEditTarget = null;
 		this.statusBar.setVoiceEdit(false);
-		await this.recorder.stopRecording();
-		this.statusBar.updateStatus(RecordingStatus.Idle);
-		new Notice("Recording cancelled");
+		try {
+			await this.recorder.stopRecording();
+		} finally {
+			this.statusBar.updateStatus(RecordingStatus.Idle);
+			new Notice("Recording cancelled");
+		}
 	}
 
 	openControls() {

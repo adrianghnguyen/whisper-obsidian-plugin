@@ -3,6 +3,7 @@ import {
 	getBaseFileName,
 	getCursorContext,
 	getExtensionFromMimeType,
+	normalizeMimeType,
 	resolveTemplate,
 	buildTemplateVariables,
 } from "../src/utils";
@@ -90,6 +91,21 @@ describe("getExtensionFromMimeType", () => {
 
 	it("maps mpeg to mp3", () => {
 		expect(getExtensionFromMimeType("audio/mpeg")).toBe("mp3");
+	});
+});
+
+describe("normalizeMimeType", () => {
+	it("strips codecs parameters and lowercases", () => {
+		expect(normalizeMimeType("Audio/MP4;codecs=mp4a.40.2")).toBe(
+			"audio/mp4"
+		);
+		expect(normalizeMimeType("audio/webm; codecs=opus")).toBe("audio/webm");
+	});
+
+	it("returns fallback when empty or undefined", () => {
+		expect(normalizeMimeType(undefined)).toBe("audio/webm");
+		expect(normalizeMimeType("")).toBe("audio/webm");
+		expect(normalizeMimeType("   ", "audio/mp4")).toBe("audio/mp4");
 	});
 });
 

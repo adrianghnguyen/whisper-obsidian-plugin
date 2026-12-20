@@ -9,9 +9,17 @@ export function getCursorContext(
 	return lines.slice(start, end).join("\n").trim();
 }
 
+export function normalizeMimeType(
+	mimeType: string | undefined,
+	fallback = "audio/webm"
+): string {
+	const base = mimeType?.split(";")[0]?.trim().toLowerCase();
+	return base || fallback;
+}
+
 export function getExtensionFromMimeType(mimeType: string | undefined): string {
 	if (!mimeType) return "webm";
-	const base = mimeType.split(";")[0];
+	const base = normalizeMimeType(mimeType);
 	const subtype = base.split("/")[1];
 	const extensionMap: Record<string, string> = {
 		"mp4a.40.2": "m4a",

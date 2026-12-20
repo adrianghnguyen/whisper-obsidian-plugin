@@ -1,6 +1,6 @@
-import axios from "axios";
-import { Notice } from "obsidian";
+import { Notice, requestUrl } from "obsidian";
 import Whisper from "main";
+import { normalizeMimeType } from "../utils";
 import {
 	extractActiveNoteVocabulary,
 	mergeCustomVocabulary,
@@ -119,7 +119,7 @@ export class GeminiTranscriber implements Transcriber {
 		}
 
 		const base64Audio = await blobToBase64(blob);
-		const mimeType = blob.type || "audio/webm";
+		const mimeType = normalizeMimeType(blob.type);
 
 		if (plugin.settings.debugMode) {
 			new Notice("Sending to Gemini Interactions API...");
@@ -133,29 +133,47 @@ export class GeminiTranscriber implements Transcriber {
 			options?.sourceText
 		);
 
-		const response = await axios.post(
-			"https://generativelanguage.googleapis.com/v1beta/interactions",
-			payload,
-			{
-				headers: {
-					"x-goog-api-key": plugin.settings.geminiApiKey,
-					"Content-Type": "application/json",
-				},
-			}
-		);
+		/*
+		 * Use Obsidian's requestUrl instead of axios/XHR so mobile WebViews
+		 * (iOS WKWebView / Android) do not fail on CORS or origin checks.
+		 */
+		const response = await requestUrl({
+			url: "https://generativelanguage.googleapis.com/v1beta/interactions",
+			method: "POST",
+			headers: {
+				"x-goog-api-key": plugin.settings.geminiApiKey,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify(payload),
+			throw: false,
+		});
+
+		const responseData = parseGeminiResponseData(response);
+		if (response.status < 200 || response.status >= 300) {
+			const apiMessage = (
+				responseData as { error?: { message?: string } } | null
+			)?.error?.message;
+			throw new Error(
+				apiMessage || `Gemini API error (HTTP ${response.status})`
+			);
+		}
 
 		if (plugin.settings.debugMode) {
 			new Notice(
 				"Gemini responded: " +
-					JSON.stringify(response.data).substring(0, 300)
+					JSON.stringify(responseData).substring(0, 300)
 			);
 		}
 
-		const rawText = response.data?.steps?.[0]?.content?.[0]?.text;
+		const rawText = (
+			responseData as {
+				steps?: Array<{ content?: Array<{ text?: unknown }> }>;
+			} | null
+		)?.steps?.[0]?.content?.[0]?.text;
 		const text: string =
 			typeof rawText === "string" ? rawText.trim() : "";
 		if (!text && options?.sourceText === undefined) {
-			console.error("Gemini response:", JSON.stringify(response.data));
+			console.error("Gemini response:", JSON.stringify(responseData));
 			new Notice("✘ Gemini returned empty transcription");
 			throw new Error("Empty transcription from Gemini");
 		}
@@ -164,15 +182,39 @@ export class GeminiTranscriber implements Transcriber {
 	}
 }
 
+function parseGeminiResponseData(response: {
+	json?: unknown;
+	text?: string;
+}): unknown {
+	if (response.json !== undefined && response.json !== null) {
+		return response.json;
+	}
+	if (!response.text) {
+		return null;
+	}
+	try {
+		return JSON.parse(response.text);
+	} catch {
+		return null;
+	}
+}
+
 function blobToBase64(blob: Blob): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
 		reader.onloadend = () => {
-			const result = reader.result as string;
+			const result = reader.result;
+			if (typeof result !== "string" || !result.includes(",")) {
+				reject(new Error("Could not encode audio recording"));
+				return;
+			}
 			const base64 = result.split(",")[1];
 			resolve(base64);
 		};
-		reader.onerror = reject;
+		reader.onerror = () =>
+			reject(
+				reader.error ?? new Error("Could not read audio recording")
+			);
 		reader.readAsDataURL(blob);
 	});
 }

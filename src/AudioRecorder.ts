@@ -1,12 +1,19 @@
-import { Notice } from "obsidian";
-
 export interface AudioRecorder {
 	startRecording(): Promise<void>;
 	pauseRecording(): Promise<void>;
 	stopRecording(): Promise<Blob>;
 }
 
+export const DEFAULT_STOP_TIMEOUT_MS = 3000;
+
 function getSupportedMimeType(): string | undefined {
+	if (
+		typeof MediaRecorder === "undefined" ||
+		typeof MediaRecorder.isTypeSupported !== "function"
+	) {
+		return undefined;
+	}
+
 	const mimeTypes = [
 		"audio/webm",
 		"audio/webm;codecs=opus",
@@ -33,6 +40,11 @@ export class NativeAudioRecorder implements AudioRecorder {
 	private recorder: MediaRecorder | null = null;
 	private mimeType: string | undefined;
 	private deviceId: string | null = null;
+	private stopTimeoutMs: number;
+
+	constructor(stopTimeoutMs: number = DEFAULT_STOP_TIMEOUT_MS) {
+		this.stopTimeoutMs = stopTimeoutMs;
+	}
 
 	getRecordingState(): "inactive" | "recording" | "paused" | undefined {
 		return this.recorder?.state;
@@ -46,38 +58,65 @@ export class NativeAudioRecorder implements AudioRecorder {
 		this.deviceId = deviceId;
 	}
 
+	private releaseRecorder(recorder: MediaRecorder | null): void {
+		if (recorder?.stream) {
+			recorder.stream.getTracks().forEach((track) => track.stop());
+		}
+		if (this.recorder === recorder) {
+			this.recorder = null;
+		}
+	}
+
 	async startRecording(): Promise<void> {
 		if (!this.recorder) {
+			let stream: MediaStream | null = null;
 			try {
 				const audioConstraints =
 					this.deviceId && this.deviceId !== "default"
 						? { deviceId: { ideal: this.deviceId } }
 						: true;
-				const stream = await navigator.mediaDevices.getUserMedia({
+				stream = await navigator.mediaDevices.getUserMedia({
 					audio: audioConstraints,
 				});
-				this.mimeType = getSupportedMimeType();
+				const supportedMimeType = getSupportedMimeType();
+				const options = supportedMimeType
+					? { mimeType: supportedMimeType }
+					: undefined;
+				const recorder = options
+					? new MediaRecorder(stream, options)
+					: new MediaRecorder(stream);
 
-				if (!this.mimeType) {
-					throw new Error("No supported mimeType found");
-				}
-
-				const options = { mimeType: this.mimeType };
-				const recorder = new MediaRecorder(stream, options);
-
+				this.mimeType = recorder.mimeType || supportedMimeType;
 				recorder.addEventListener("dataavailable", (e: BlobEvent) => {
-					this.chunks.push(e.data);
+					if (e.data && e.data.size > 0) {
+						this.chunks.push(e.data);
+					}
 				});
 
 				this.recorder = recorder;
 			} catch (err) {
-				new Notice("✘ Couldn't access microphone");
+				stream?.getTracks().forEach((track) => track.stop());
+				this.recorder = null;
 				console.error("Error initializing recorder:", err);
-				return;
+				throw err;
 			}
 		}
 
-		this.recorder.start(100);
+		this.chunks.length = 0;
+		try {
+			/*
+			 * Omit timeslice so mobile WebViews (especially iOS WKWebView
+			 * with audio/mp4) emit one clean container buffer on stop().
+			 */
+			this.recorder.start();
+			if (this.recorder.mimeType) {
+				this.mimeType = this.recorder.mimeType;
+			}
+		} catch (err) {
+			this.releaseRecorder(this.recorder);
+			console.error("Error starting recorder:", err);
+			throw err;
+		}
 	}
 
 	async pauseRecording(): Promise<void> {
@@ -93,34 +132,67 @@ export class NativeAudioRecorder implements AudioRecorder {
 	}
 
 	async stopRecording(): Promise<Blob> {
+		const activeRecorder = this.recorder;
+		if (!activeRecorder || activeRecorder.state === "inactive") {
+			const blob = new Blob(
+				this.chunks,
+				this.mimeType ? { type: this.mimeType } : undefined
+			);
+			this.chunks.length = 0;
+			this.releaseRecorder(activeRecorder);
+			return blob;
+		}
+
 		return new Promise((resolve) => {
-			if (!this.recorder || this.recorder.state === "inactive") {
-				const blob = new Blob(this.chunks, { type: this.mimeType });
-				this.chunks.length = 0;
-				resolve(blob);
-			} else {
-				this.recorder.addEventListener(
-					"stop",
-					() => {
-						const blob = new Blob(this.chunks, {
-							type: this.mimeType,
-						});
-						this.chunks.length = 0;
+			let settled = false;
+			let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
-						// will stop all the tracks associated with the stream, effectively releasing any resources (like the mic) used by them
-						if (this.recorder) {
-							this.recorder.stream
-								.getTracks()
-								.forEach((track) => track.stop());
-							this.recorder = null;
-						}
-
-						resolve(blob);
-					},
-					{ once: true }
+			const finalize = () => {
+				if (settled) return;
+				settled = true;
+				if (timeoutId !== null) {
+					clearTimeout(timeoutId);
+					timeoutId = null;
+				}
+				activeRecorder.removeEventListener("stop", onStop);
+				activeRecorder.removeEventListener("error", onError);
+				if (activeRecorder.mimeType) {
+					this.mimeType = activeRecorder.mimeType;
+				}
+				const blob = new Blob(
+					this.chunks,
+					this.mimeType ? { type: this.mimeType } : undefined
 				);
+				this.chunks.length = 0;
+				this.releaseRecorder(activeRecorder);
+				resolve(blob);
+			};
 
-				this.recorder.stop();
+			const onStop = () => finalize();
+			const onError = (event: Event) => {
+				console.warn("MediaRecorder error during stop:", event);
+				finalize();
+			};
+
+			activeRecorder.addEventListener("stop", onStop, { once: true });
+			activeRecorder.addEventListener("error", onError, { once: true });
+
+			/*
+			 * Some mobile WebViews (notably iOS WKWebView after pause or
+			 * interruption) may drop the stop event; never hang forever.
+			 */
+			timeoutId = setTimeout(() => {
+				console.warn(
+					`MediaRecorder stop timed out after ${this.stopTimeoutMs}ms; finalizing captured chunks`
+				);
+				finalize();
+			}, this.stopTimeoutMs);
+
+			try {
+				activeRecorder.stop();
+			} catch (err) {
+				console.warn("MediaRecorder.stop() threw:", err);
+				finalize();
 			}
 		});
 	}

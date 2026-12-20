@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import axios from "axios";
+import * as obsidian from "obsidian";
 import {
 	GeminiTranscriber,
 	MAX_SOURCE_TEXT_BYTES,
@@ -180,9 +180,15 @@ describe("Voice Edit source_text support", () => {
 	});
 
 	it("allows empty string response when sourceText is provided (full deletion)", async () => {
-		const postSpy = vi.spyOn(axios, "post").mockResolvedValueOnce({
-			data: { steps: [{ content: [{ text: "" }] }] },
-		});
+		const requestSpy = vi
+			.spyOn(obsidian, "requestUrl")
+			.mockResolvedValueOnce({
+				status: 200,
+				headers: {},
+				text: JSON.stringify({ steps: [{ content: [{ text: "" }] }] }),
+				json: { steps: [{ content: [{ text: "" }] }] },
+				arrayBuffer: new ArrayBuffer(0),
+			});
 
 		const transcriber = new GeminiTranscriber();
 		const blob = new Blob([new Uint8Array(2000)], { type: "audio/webm" });
@@ -217,7 +223,109 @@ describe("Voice Edit source_text support", () => {
 			expect(res).toEqual({ text: "" });
 		} finally {
 			(globalThis as any).FileReader = origFileReader;
-			postSpy.mockRestore();
+			requestSpy.mockRestore();
+		}
+	});
+
+	it("normalizes mime_type with codecs and uses Obsidian requestUrl", async () => {
+		const requestSpy = vi
+			.spyOn(obsidian, "requestUrl")
+			.mockResolvedValueOnce({
+				status: 200,
+				headers: {},
+				text: "",
+				json: { steps: [{ content: [{ text: "hello mobile" }] }] },
+				arrayBuffer: new ArrayBuffer(0),
+			});
+
+		const transcriber = new GeminiTranscriber();
+		const blob = new Blob([new Uint8Array(2000)], {
+			type: "audio/mp4;codecs=mp4a.40.2",
+		});
+		const origFileReader = (globalThis as any).FileReader;
+		(globalThis as any).FileReader = class {
+			result = "data:audio/mp4;codecs=mp4a.40.2;base64,QUJD";
+			onloadend: (() => void) | null = null;
+			onerror: ((e: unknown) => void) | null = null;
+			readAsDataURL() {
+				this.onloadend?.();
+			}
+		};
+
+		try {
+			const res = await transcriber.transcribe(
+				{
+					settings: {
+						...DEFAULT_SETTINGS,
+						geminiApiKey: "test-key",
+						geminiUseActiveNoteVocabulary: false,
+					},
+					app: {},
+				} as any,
+				blob,
+				"rec.mp4",
+				"rec"
+			);
+			expect(res).toEqual({ text: "hello mobile" });
+			const call = requestSpy.mock.calls[0][0] as {
+				throw?: boolean;
+				body?: string;
+			};
+			expect(call.throw).toBe(false);
+			const body = JSON.parse(call.body as string);
+			expect(body.input[0].mime_type).toBe("audio/mp4");
+		} finally {
+			(globalThis as any).FileReader = origFileReader;
+			requestSpy.mockRestore();
+		}
+	});
+
+	it("surfaces API error messages on non-2xx requestUrl responses", async () => {
+		const requestSpy = vi
+			.spyOn(obsidian, "requestUrl")
+			.mockResolvedValueOnce({
+				status: 400,
+				headers: {},
+				text: JSON.stringify({
+					error: { message: "Unsupported audio mime type" },
+				}),
+				json: {
+					error: { message: "Unsupported audio mime type" },
+				},
+				arrayBuffer: new ArrayBuffer(0),
+			});
+
+		const transcriber = new GeminiTranscriber();
+		const blob = new Blob([new Uint8Array(2000)], { type: "audio/mp4" });
+		const origFileReader = (globalThis as any).FileReader;
+		(globalThis as any).FileReader = class {
+			result = "data:audio/mp4;base64,QUJD";
+			onloadend: (() => void) | null = null;
+			onerror: ((e: unknown) => void) | null = null;
+			readAsDataURL() {
+				this.onloadend?.();
+			}
+		};
+
+		try {
+			await expect(
+				transcriber.transcribe(
+					{
+						settings: {
+							...DEFAULT_SETTINGS,
+							geminiApiKey: "test-key",
+							geminiUseActiveNoteVocabulary: false,
+						},
+						app: {},
+					} as any,
+					blob,
+					"rec.mp4",
+					"rec"
+				)
+			).rejects.toThrow("Unsupported audio mime type");
+		} finally {
+			(globalThis as any).FileReader = origFileReader;
+			requestSpy.mockRestore();
 		}
 	});
 });
