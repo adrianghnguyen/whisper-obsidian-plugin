@@ -423,6 +423,7 @@ export class StatusBar {
 			toleranceShort
 		);
 		const isRecording = this.status === RecordingStatus.Recording;
+		const isProcessing = this.status === RecordingStatus.Processing;
 		/* Status is color/pulse only; label stays provider · [tolerance] · mic. */
 		const text = core;
 		let color: string | null = "gray";
@@ -449,20 +450,32 @@ export class StatusBar {
 		const hint = statusBarClickHint(
 			this.plugin.settings.statusBarClickCycle
 		);
-		const tooltip = isVoiceEditActive
-			? `Voice Edit (editing selection)\n${tooltipLines}\n${hint}`
-			: `${tooltipLines}\n${hint}`;
+		const tooltipPrefix = isProcessing
+			? "Processing...\n"
+			: isVoiceEditActive
+			? "Voice Edit (editing selection)\n"
+			: "";
+		const tooltip = `${tooltipPrefix}${tooltipLines}\n${hint}`;
 		this.statusBarItem.empty();
 		this.statusBarItem.toggleClass(
 			"whisper-status-bar--recording",
 			isRecording
+		);
+		this.statusBarItem.toggleClass(
+			"whisper-status-bar--processing",
+			isProcessing
 		);
 		if (color) {
 			this.statusBarItem.style.color = color;
 		} else {
 			this.statusBarItem.style.removeProperty("color");
 		}
-		setIcon(this.statusBarItem, isVoiceEditActive ? "pencil" : "mic");
+		const icon = isProcessing
+			? "loader-circle"
+			: isVoiceEditActive
+			? "pencil"
+			: "mic";
+		setIcon(this.statusBarItem, icon);
 		this.statusBarItem.appendText(text);
 		this.statusBarItem.setAttribute("title", tooltip);
 		this.statusBarItem.setAttribute("aria-label", tooltip);

@@ -157,3 +157,54 @@ describe("StatusBar Voice Edit indicator", () => {
 		setIconSpy.mockRestore();
 	});
 });
+
+describe("StatusBar processing indicator", () => {
+	it("switches to spinning loader-circle icon and processing tooltip", () => {
+		const setIconSpy = vi.spyOn(obsidian, "setIcon");
+		const toggleClassSpy = vi.fn();
+		const attrs: Record<string, string> = {};
+		const bar = Object.create(StatusBar.prototype) as InstanceType<
+			typeof StatusBar
+		>;
+		bar.plugin = {
+			settings: {
+				...DEFAULT_SETTINGS,
+				transcriptionProvider: "gemini",
+			},
+		} as any;
+		bar.statusBarItem = {
+			empty: vi.fn(),
+			toggleClass: toggleClassSpy,
+			appendText: vi.fn(),
+			setAttribute: (k: string, v: string) => {
+				attrs[k] = v;
+			},
+			style: { color: "", removeProperty: vi.fn() },
+		} as any;
+		(bar as any).deviceLabel = "Default";
+		(bar as any).listeners = [];
+
+		bar.updateStatus(RecordingStatus.Processing);
+
+		expect(setIconSpy).toHaveBeenCalledWith(
+			bar.statusBarItem,
+			"loader-circle"
+		);
+		expect(toggleClassSpy).toHaveBeenCalledWith(
+			"whisper-status-bar--processing",
+			true
+		);
+		expect(attrs.title).toContain("Processing...");
+
+		toggleClassSpy.mockClear();
+		setIconSpy.mockClear();
+		bar.updateStatus(RecordingStatus.Idle);
+
+		expect(setIconSpy).toHaveBeenCalledWith(bar.statusBarItem, "mic");
+		expect(toggleClassSpy).toHaveBeenCalledWith(
+			"whisper-status-bar--processing",
+			false
+		);
+		setIconSpy.mockRestore();
+	});
+});

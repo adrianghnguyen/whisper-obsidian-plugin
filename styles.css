@@ -120,10 +120,13 @@
 .recording-controls .button-component.button-component--processing:disabled {
 	opacity: 0.85;
 	cursor: progress;
+	white-space: nowrap;
 }
 
-.recording-controls .button-component.button-component--processing svg {
+.recording-controls .button-component.button-component--processing svg,
+.whisper-status-bar--processing svg {
 	animation: whisper-processing-spin 1s linear infinite;
+	transform-origin: center;
 }
 
 @keyframes whisper-processing-spin {
@@ -142,7 +145,8 @@
 		box-shadow: 0 0 8px 2px rgba(232, 106, 106, 0.45);
 	}
 
-	.recording-controls .button-component.button-component--processing svg {
+	.recording-controls .button-component.button-component--processing svg,
+	.whisper-status-bar--processing svg {
 		animation: none;
 	}
 }
@@ -167,6 +171,17 @@ body.is-mobile .recording-controls .recording-control-row .button-component {
 	width: 100%;
 	justify-content: center;
 	min-width: 0;
+}
+
+.recording-controls--mobile
+	.recording-control-row
+	.button-component.button-component--processing,
+body.is-mobile
+	.recording-controls
+	.recording-control-row
+	.button-component.button-component--processing {
+	grid-column: 1 / -1;
+	width: 100%;
 }
 
 .recording-controls--mobile .recording-meta,

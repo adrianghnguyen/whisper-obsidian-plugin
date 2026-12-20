@@ -84,13 +84,13 @@ describe("Controls processing state", () => {
 		plugin.statusBar.emit(RecordingStatus.Processing);
 
 		expect(startBtn.buttonEl.textContent).toBe(" Processing...");
-		expect(startBtn.icon).toBe("loader");
+		expect(startBtn.icon).toBe("loader-circle");
 		expect(startBtn.disabled).toBe(true);
 		expect(startBtn.buttonEl.hasClass("button-component--processing")).toBe(
 			true
 		);
-		expect(pauseBtn.buttonEl.style.visibility).toBe("hidden");
-		expect(cancelBtn.buttonEl.style.visibility).toBe("hidden");
+		expect(pauseBtn.buttonEl.style.display).toBe("none");
+		expect(cancelBtn.buttonEl.style.display).toBe("none");
 		expect(providerBtn.disabled).toBe(true);
 		expect(micBtn.disabled).toBe(true);
 
@@ -124,7 +124,7 @@ describe("Controls processing state", () => {
 		plugin.statusBar.emit(RecordingStatus.Processing);
 
 		expect(stopBtn.buttonEl.textContent).toBe(" Processing...");
-		expect(stopBtn.icon).toBe("loader");
+		expect(stopBtn.icon).toBe("loader-circle");
 		expect(stopBtn.disabled).toBe(true);
 		expect(stopBtn.buttonEl.hasClass("button-component--processing")).toBe(
 			true

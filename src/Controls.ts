@@ -211,7 +211,7 @@ export class Controls extends Modal {
 		this.startButton.setDisabled(mobilePrimaryStop && isProcessing);
 
 		if (mobilePrimaryStop && isProcessing) {
-			this.startButton.setIcon("loader");
+			this.startButton.setIcon("loader-circle");
 			this.startButton.buttonEl.appendText(" Processing...");
 		} else if (isIdle || !mobilePrimaryStop) {
 			this.startButton.setIcon("circle");
@@ -225,14 +225,14 @@ export class Controls extends Modal {
 		}
 
 		if (mobilePrimaryStop) {
-			this.pauseButton.buttonEl.style.display = "";
+			this.pauseButton.buttonEl.style.display = isProcessing ? "none" : "";
 			this.pauseButton.buttonEl.style.visibility = hideSideSlots
 				? "hidden"
 				: "visible";
 			this.pauseButton.buttonEl.style.pointerEvents = hideSideSlots
 				? "none"
 				: "";
-			this.cancelButton.buttonEl.style.display = "";
+			this.cancelButton.buttonEl.style.display = isProcessing ? "none" : "";
 			this.cancelButton.buttonEl.style.visibility = hideSideSlots
 				? "hidden"
 				: "visible";
@@ -266,7 +266,7 @@ export class Controls extends Modal {
 			this.stopButton.setDisabled(isProcessing);
 			this.stopButton.buttonEl.empty();
 			if (isProcessing) {
-				this.stopButton.setIcon("loader");
+				this.stopButton.setIcon("loader-circle");
 				this.stopButton.buttonEl.appendText(" Processing...");
 			} else {
 				this.stopButton.setIcon("square");
