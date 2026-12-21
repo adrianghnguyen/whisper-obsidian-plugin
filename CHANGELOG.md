@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.16.0-beta.6](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.5...1.16.0-beta.6) (2026-12-20)
+
+### Changed
+
+- **Merged to `main`** — Consolidated `1.16.0-beta.1` through `1.16.0-beta.5` (Gemini Transcribe 1 & Live 1, active-note custom vocabulary, Gemini Voice Edit, mobile stop recording hardening, and spinning `loader-circle` processing indicator) onto `main` as a single prerelease build.
+
 ## [1.16.0-beta.5](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.4...1.16.0-beta.5) (2026-12-20)
 
 ### Fixed
