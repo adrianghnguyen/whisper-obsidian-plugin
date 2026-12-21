@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.16.0-beta.5](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.4...1.16.0-beta.5) (2026-12-20)
+
+### Fixed
+
+- **Processing loading circle indicator** — Switched both the recording controls modal and the desktop status bar to a spinning `loader-circle` arc icon while waiting on transcription, prefixed the status bar tooltip with `Processing...`, and spanned the mobile `Processing...` button cleanly across the control row without clipping.
+
 ## [1.16.0-beta.4](https://github.com/adrianghnguyen/whisper-obsidian-plugin/compare/1.16.0-beta.3...1.16.0-beta.4) (2026-12-20)
 
 ### Fixed
